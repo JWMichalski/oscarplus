@@ -41,7 +41,9 @@ def __drop_rotated_components(DS):
         )
 
 
-def calculate_secondary_products(DS, resolution=None, angle_adjustment=True):
+def calculate_secondary_products(
+        DS, resolution=None, angle_adjustment=True, spatially_varying_f=False
+        ):
     """
     Calculate secondary products from the L2_AR_MF dataset
 
@@ -57,6 +59,12 @@ def calculate_secondary_products(DS, resolution=None, angle_adjustment=True):
         Integer, containing the resolution of the data in meters.
         Default is None.
         If None, DS must contain the Resolution attribute formatted as "YYYxYYYm".
+    angle_adjustment : ``bool``
+        Boolean, indicating whether to rotate the current and wind vectors to align with the track.
+        Default is True.
+    spatially_varying_f : ``bool``
+        Boolean, indicating whether to use a spatially varying Coriolis parameter.
+        Default is False.
     """
     def calculate_secondary_product(product):
         if resolution is None or resolution == 0:
@@ -89,14 +97,20 @@ def calculate_secondary_products(DS, resolution=None, angle_adjustment=True):
     else:
         DS["CurrentU_rot"] = DS["CurrentU"]
         DS["CurrentV_rot"] = DS["CurrentV"]
-
-    f = (
-        2
-        * 7.2921e-5
-        * sin(
-            deg2rad((DS["latitude"].max() + DS["latitude"].min()) / 2)
-        )  # take an average of the latitudes
-    )  # coriolis frequency
+    if spatially_varying_f:
+        f = (
+            2
+            * 7.2921e-5
+            * sin(deg2rad(DS["latitude"]))  # coriolis frequency
+        )
+    else:
+        f = (
+            2
+            * 7.2921e-5
+            * sin(
+                deg2rad((DS["latitude"].max() + DS["latitude"].min()) / 2)
+            )  # take an average of the latitudes
+        )  # coriolis frequency
 
     calculate_secondary_product_div_by_f("Divergence")
     calculate_secondary_product_div_by_f("Curl")
