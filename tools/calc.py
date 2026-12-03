@@ -275,6 +275,9 @@ def wrap_numpy_2D_vector_calc(DA_u, DA_v, selected_calculation):
     ``xarray.DataArray``
         xarray.DataArray, containing the result of the calculation.
     """
+    orig_dims = DA_u.dims
+    DA_u = DA_u.transpose("CrossRange", "GroundRange", ...)
+    DA_v = DA_v.transpose("CrossRange", "GroundRange", ...)
     if selected_calculation == "Divergence":
         div = divergence([DA_v.values, DA_u.values])
         output_da = xr.DataArray(div, coords=DA_u.coords)
@@ -295,6 +298,7 @@ def wrap_numpy_2D_vector_calc(DA_u, DA_v, selected_calculation):
         output_da = xr.DataArray(ens, coords=DA_u.coords)
     else:
         raise ValueError("The selected calculation is not supported")
+    output_da = output_da.transpose(*orig_dims)
     return output_da
 
 
