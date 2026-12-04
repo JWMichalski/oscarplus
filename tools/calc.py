@@ -25,11 +25,13 @@ Functions
     wrapper function for xarray to perform calculations on 2D vector fields
 - median_angle :
     find the median angle of a set of angles in degrees
+- calculate_secondary_products_on_curvlinear :
+    calculate secondary products from a dataset using geographical coordinates
 """
 
 import numpy as np
 import xarray as xr
-
+from pyproj import CRS, Transformer
 
 def angle_average(angle1, angle2):
     """
@@ -353,3 +355,123 @@ def median_angle(angles):
         0 <= median_angle < 360
     ), f"median angle is {median_angle}, outside of [0, 360) range."
     return median_angle
+
+
+def calculate_secondary_products_on_curvlinear(
+    DS
+):
+    """
+    Calculate secondary products from a dataset.
+
+    Derivatives are calculated using the actual geographical coordinates
+    of the grid, accounting for non-uniform and spatially varying spacing.
+
+    Parameters
+    ----------
+    DS : xarray.Dataset
+        Must contain latitude, longitude, CurrentU and CurrentV.
+
+    Returns
+    -------
+    xarray.Dataset
+        Dataset with Divergence /f and Curl / f
+    """
+    assert DS["CurrentU"].dims[-2:] == DS["latitude"].dims, "Lat, Lon must be the last 2 dims"
+
+    lat_values = np.asarray(DS["latitude"].values, dtype=float)
+    lon_values = np.asarray(DS["longitude"].values, dtype=float)
+
+    # Local azimuthal equidistant projection
+    lat0 = np.nanmean(lat_values)
+    lon0 = np.nanmean(lon_values)
+
+    local_crs = CRS.from_proj4(
+        f"+proj=aeqd +lat_0={lat0} +lon_0={lon0} "
+        "+datum=WGS84 +units=m +no_defs"
+    )
+
+    transformer = Transformer.from_crs(
+        "EPSG:4326",
+        local_crs,
+        always_xy=True,
+    )
+
+    x, y = transformer.transform(lon_values, lat_values)
+
+    # Array axis -1: x / column direction
+    # Array axis -2: y / row direction
+
+    dx_di = np.gradient(x, axis=1)
+    dx_dj = np.gradient(x, axis=0)
+
+    dy_di = np.gradient(y, axis=1)
+    dy_dj = np.gradient(y, axis=0)
+
+    # Jacobian determinant
+    J = dx_di * dy_dj - dx_dj * dy_di
+
+    # Avoid division by zero at degenerate grid cells
+    J = np.where(np.abs(J) > 1e-10, J, np.nan)
+
+    def geographical_derivatives(da):
+
+        values = np.asarray(da.values, dtype=float)
+
+        # Derivatives along the two array axes
+        dA_di = np.gradient(values, axis=-1)
+        dA_dj = np.gradient(values, axis=-2)
+
+        # Transform derivatives into physical x/y coordinates
+        dA_dx = (
+            dA_di * dy_dj - dA_dj * dy_di
+        ) / J
+
+        dA_dy = (
+            dA_dj * dx_di - dA_di * dx_dj
+        ) / J
+
+        return dA_dx, dA_dy
+
+    def calculate_products(U, V):
+
+        dU_dx, dU_dy = geographical_derivatives(U)
+        dV_dx, dV_dy = geographical_derivatives(V)
+
+        div = dU_dx + dV_dy
+
+        cur = dV_dx - dU_dy
+
+        return div, cur
+
+    f = (
+        2 * 7.2921e-5
+        * np.sin(np.deg2rad(DS["latitude"]))
+    )
+
+    def add_products(selection):
+        U_name = f"{selection}U"
+        V_name = f"{selection}V"
+
+        divergence, curl = calculate_products(
+            DS[U_name],
+            DS[V_name],
+        )
+
+        for product, values in [
+            ("Divergence", divergence),
+            ("Curl", curl),
+        ]:
+
+            name = f"{selection}{product}"
+
+            DS[name] = xr.DataArray(
+                values,
+                dims=DS[U_name].dims,
+                coords=DS[U_name].coords,
+            )
+
+            DS[name] = DS[name] / f
+
+    add_products("Current")
+
+    return DS
