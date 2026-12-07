@@ -9,6 +9,8 @@ Functions
     Returns the extent for the MITgcm model areas of interest.
 - split_into_areas :
     Splits the MITgcm model data into different areas based on the extent.
+- replace_land_with_nan :
+    Replaces the land values in the MITgcm model data with NaN.
 """
 
 from oscarplus.tools.utils import cut_to_extent
@@ -54,3 +56,23 @@ def split_into_areas(mitgcm):
     for area, extent in get_extent().items():
         areas[area] = cut_to_extent(mitgcm, extent)
     return areas
+
+
+def replace_land_with_nan(mitgcm):
+    """
+    Replaces the land values in the MITgcm model data with NaN.
+    Based on "depth" variable, where depth 0 is land.
+
+    Parameters
+    ----------
+    mitgcm : ``xarray.DataSet``
+        Dataset containing the MITgcm model data.
+        Must contain a "depth" variable where depth 0 represents land.
+
+    Returns
+    -------
+    mitgcm : ``xarray.DataSet``
+        Dataset containing the MITgcm model data with land values replaced with NaN.
+    """
+    mitgcm = mitgcm.where(mitgcm["depth"] > 0)
+    return mitgcm
