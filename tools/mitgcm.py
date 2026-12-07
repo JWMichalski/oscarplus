@@ -61,18 +61,18 @@ def split_into_areas(mitgcm):
 def replace_land_with_nan(mitgcm):
     """
     Replaces the land values in the MITgcm model data with NaN.
-    Based on "depth" variable, where depth 0 is land.
+    Based on "Depth" variable, where depth 0 is land.
 
     Parameters
     ----------
     mitgcm : ``xarray.DataSet``
         Dataset containing the MITgcm model data.
-        Must contain a "depth" variable where depth 0 represents land.
+        Must contain a "Depth" variable where depth 0 represents land.
 
     Returns
     -------
     mitgcm : ``xarray.DataSet``
         Dataset containing the MITgcm model data with land values replaced with NaN.
     """
-    mitgcm = mitgcm.where(mitgcm["depth"] > 0)
+    mitgcm = mitgcm.where(mitgcm["Depth"] > 0)
     return mitgcm
