@@ -34,6 +34,7 @@ from warnings import warn
 from seastar.utils.readers import readNetCDFFile
 from seastar.utils import tools as ss_tools
 from oscarplus.processing.level2 import rotate_to_geo_coords
+from oscarplus.tools.mitgcm import get_extent
 
 __data_dirs = {}
 
@@ -518,11 +519,12 @@ def read_mitgcm(level, data_dir=None, **kwargs):
     Parameters
     ----------
     level : ``string``
-        Level of the MITgcm data (original, tides_surface).
+        Level of the MITgcm data (original, tides_surface, full_tide_per_area).
         Original level requires filename and z_layer to be provided in kwargs.
         tides_surface requires either:
           year and month in the form YYYY_MM to be provided in kwargs,
           or filename to be provided in kwargs if data_dir is provided.
+        areas_tide_removed does not require any additional kwargs.
     data_dir : ``string``, optional
         Path to the directory containing the MITgcm data.
         If none is given, the data directory is read from data_dir.txt.
@@ -606,6 +608,17 @@ def read_mitgcm(level, data_dir=None, **kwargs):
                 file_dir = os.path.join(data_dir, filename)
 
             mitgcm = xr.open_mfdataset(file_dir)
+        case "areas_tide_removed":
+            if data_dir is None:
+                data_dir = os.path.join(get_data_dirs()["MITgcm"], r"full_tide_removed\all_together")
+            areas = get_extent().keys()
+            mitgcm = {}
+            for area in areas:
+                filename = f"mitgcm_{area}_2023_baseline.nc"
+                file_dir = os.path.join(data_dir, filename)
+                mitgcm[area] = xr.open_mfdataset(file_dir)
+        case _:
+            raise ValueError("level must be 'original', 'tides_surface', or 'areas_tide_removed'")
 
     return mitgcm
 
